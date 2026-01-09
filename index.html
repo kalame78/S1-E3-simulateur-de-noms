@@ -1,0 +1,692 @@
+SIRA NAMES LE SIMULATEUR DE NOMS 
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Le Scribe - Générateur de Noms</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Reem+Kufi:wght@400;700&display=swap" rel="stylesheet">
+   
+    <style>
+        /* --- CONFIGURATION GLOBALE --- */
+        :root { --vh: 100vh; }
+        body {
+            font-family: 'Amiri', serif;
+            background-color: #fdf6e3;
+            background-image: radial-gradient(#d4c5a3 1.5px, transparent 1.5px), radial-gradient(#d4c5a3 1.5px, transparent 1.5px);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+            height: 100vh; height: calc(var(--vh, 1vh) * 100);
+            overflow: hidden; display: flex; align-items: center; justify-content: center;
+        }
+        .font-title { font-family: 'Reem Kufi', sans-serif; }
+
+
+        /* UI ELEMENTS */
+        .btn-press { transition: all 0.1s; position: relative; top: 0; box-shadow: 0 3px 0 #78350f; }
+        .btn-press:active { top: 3px; box-shadow: 0 0 0 #78350f; }
+        .sira-input { transition: all 0.3s ease; background-image: linear-gradient(to bottom, #fffbeb, #fff); }
+        .sira-input:focus { transform: scale(1.02); border-color: #d97706; box-shadow: 0 0 10px rgba(217, 119, 6, 0.2); z-index: 10; }
+
+
+        /* PARCHEMIN */
+        .parchment {
+            background-color: #f7e7ce;
+            background-image: radial-gradient(circle at 100% 50%, transparent 20%, rgba(0,0,0,0.03) 21%, rgba(0,0,0,0.03) 34%, transparent 35%, transparent),
+                              radial-gradient(circle at 0% 50%, transparent 20%, rgba(0,0,0,0.03) 21%, rgba(0,0,0,0.03) 34%, transparent 35%, transparent) .5em 0;
+            background-size: 1em 1em;
+            box-shadow: 0 0 0 8px #f7e7ce, 0 0 0 10px #b45309, 0 20px 50px rgba(0,0,0,0.5), inset 0 0 60px rgba(120, 53, 15, 0.2);
+            border: 2px solid #d97706; border-radius: 4px;
+        }
+        .parchment::before { content: ''; position: absolute; top: 10px; left: 10px; right: 10px; bottom: 10px; border: 2px solid rgba(180, 83, 9, 0.3); pointer-events: none; }
+
+
+        /* ANIMATIONS */
+        @keyframes inkDrop { 0% { opacity: 0; transform: scale(1.5); filter: blur(2px); } 100% { opacity: 1; transform: scale(1); filter: blur(0); } }
+        .word-reveal { opacity: 0; display: inline-block; animation: inkDrop 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+       
+        @keyframes stamp { 0% { opacity: 0; transform: scale(3) rotate(-15deg); } 50% { opacity: 0.8; transform: scale(0.9) rotate(-15deg); } 100% { opacity: 1; transform: scale(1) rotate(-15deg); } }
+        .stamp-animate { animation: stamp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; opacity: 0; }
+
+
+        /* SCEAU */
+        .ink-seal-container {
+            border-radius: 50%; border: 4px solid #991b1b;
+            box-shadow: inset 0 0 0 2px #b91c1c, inset 0 0 12px rgba(127, 29, 29, 0.6), 0 0 5px rgba(127, 29, 29, 0.4);
+            background: radial-gradient(circle at 30% 30%, rgba(254, 202, 202, 0.1), rgba(153, 27, 27, 0.15));
+            color: #7f1d1d; mix-blend-mode: multiply; transform: rotate(-12deg);
+        }
+        .ink-text { text-shadow: 0px 0px 1px rgba(127, 29, 29, 0.2); }
+
+
+        #confetti-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 100; }
+        .gender-btn { transition: all 0.2s; border-bottom-width: 3px; }
+        .gender-btn.active { transform: translateY(2px); border-bottom-width: 0px; margin-bottom: 3px; }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #fef3c7; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #d97706; border-radius: 4px; }
+        .rtl-text { direction: rtl; unicode-bidi: embed; }
+        .spinner { border: 3px solid rgba(255, 255, 255, 0.3); border-radius: 50%; border-top: 3px solid white; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="p-2 selection:bg-amber-200 selection:text-amber-900 text-sm md:text-base">
+
+
+    <canvas id="confetti-canvas"></canvas>
+
+
+    <div class="relative w-full max-w-lg h-full max-h-[90vh] flex flex-col perspective-1000">
+       
+        <!-- CARTE DE SAISIE -->
+        <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-amber-200 relative flex flex-col h-full overflow-hidden transition-all duration-300" id="mainCard">
+           
+            <div class="absolute top-0 right-0 -mt-8 -mr-8 w-32 h-32 bg-amber-100 rounded-full blur-2xl opacity-50 pointer-events-none"></div>
+            <div class="absolute bottom-0 left-0 -mb-8 -ml-8 w-32 h-32 bg-orange-100 rounded-full blur-2xl opacity-50 pointer-events-none"></div>
+
+
+            <header class="text-center pt-4 pb-2 relative z-10 shrink-0">
+                <div class="flex items-center justify-center gap-2 mb-1">
+                    <span class="text-2xl">📜</span>
+                    <h1 class="text-2xl md:text-3xl font-title font-bold text-amber-900">Le Scribe</h1>
+                </div>
+                <p class="text-amber-800/70 text-xs italic">Simulateur de Nom de la Sira</p>
+            </header>
+
+
+            <div class="flex-1 overflow-y-auto custom-scroll px-6 py-2 relative z-10 space-y-4" id="scrollContainer">
+               
+                <div class="flex justify-center gap-3">
+                    <button type="button" onclick="setGender('boy')" id="btnBoy" class="gender-btn active w-1/2 py-2 rounded-lg border-amber-300 bg-amber-50 text-amber-900 font-bold hover:bg-amber-100 border-2 border-b-4 flex items-center justify-center gap-2 text-sm md:text-base">
+                        <span>👦</span> Garçon
+                    </button>
+                    <button type="button" onclick="setGender('girl')" id="btnGirl" class="gender-btn w-1/2 py-2 rounded-lg border-amber-300 bg-amber-50 text-amber-900 font-bold hover:bg-amber-100 border-2 border-b-4 flex items-center justify-center gap-2 text-sm md:text-base">
+                        <span>👧</span> Fille
+                    </button>
+                </div>
+
+
+                <div class="space-y-4 pt-2">
+                    <div class="group">
+                        <label class="block text-amber-900 font-bold text-xs mb-1 ml-1 tracking-wider">TON PRÉNOM</label>
+                        <input type="text" id="childName" placeholder="Ex: Rayan" class="sira-input w-full p-3 rounded-lg border-2 border-amber-200 text-center font-title text-amber-900 text-lg data-next='fatherName'">
+                    </div>
+                    <div class="group">
+                        <label class="block text-amber-900 font-bold text-xs mb-1 ml-1 tracking-wider">PRÉNOM DU PÈRE</label>
+                        <input type="text" id="fatherName" placeholder="Ex: Karim" class="sira-input w-full p-3 rounded-lg border-2 border-amber-200 text-center font-title text-amber-900 text-lg data-next='generateBtn'">
+                    </div>
+                </div>
+
+
+                <div class="border-t border-dashed border-amber-200 pt-3 pb-8">
+                    <button onclick="toggleAncestors()" id="ancestorBtn" class="w-full text-center text-amber-700/80 hover:text-amber-900 font-bold text-xs py-2 rounded hover:bg-amber-50 flex items-center justify-center gap-1 transition-colors">
+                        <span id="ancestorIcon">➕</span> Ajouter Grand-Père / Arrière-GP
+                    </button>
+                   
+                    <div id="ancestorFields" class="hidden mt-2 space-y-3">
+                        <div class="group">
+                            <label class="block text-amber-900/60 text-[10px] mb-1 ml-1 uppercase">Grand-Père</label>
+                            <input type="text" id="grandFatherName" placeholder="Optionnel" class="sira-input w-full p-2 rounded border border-amber-200 text-center text-sm data-next='greatGrandFatherName'">
+                        </div>
+                        <div class="group">
+                            <label class="block text-amber-900/60 text-[10px] mb-1 ml-1 uppercase">Arrière-Grand-Père</label>
+                            <input type="text" id="greatGrandFatherName" placeholder="Optionnel" class="sira-input w-full p-2 rounded border border-amber-200 text-center text-sm data-next='generateBtn'">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+            <div class="p-4 bg-white/50 border-t border-amber-100 shrink-0">
+                <button id="generateBtn" onclick="generateName()" class="btn-press w-full bg-amber-700 hover:bg-amber-800 text-white font-title text-xl py-3 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-colors">
+                    <span>✨</span> Écrire mon Nom
+                </button>
+            </div>
+        </div>
+
+
+        <!-- OVERLAY RÉSULTAT -->
+        <div id="resultOverlay" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
+           
+            <div id="parchmentContainer" class="parchment w-full max-w-lg p-6 md:p-8 relative rotate-1 transform scale-95 opacity-0 transition-all duration-500 flex flex-col min-h-[400px]">
+               
+                <button onclick="closeResult()" class="absolute top-3 right-3 text-amber-900/30 hover:text-amber-900 text-2xl leading-none transition-colors" data-html2canvas-ignore="true">&times;</button>
+
+
+                <!-- Coins Déco -->
+                <svg class="absolute top-4 left-4 w-8 h-8 text-amber-800/20" viewBox="0 0 50 50"><path d="M0,0 L25,0 L25,5 L5,5 L5,25 L0,25 Z" fill="currentColor"/></svg>
+                <svg class="absolute top-4 right-4 w-8 h-8 rotate-90 text-amber-800/20" viewBox="0 0 50 50"><path d="M0,0 L25,0 L25,5 L5,5 L5,25 L0,25 Z" fill="currentColor"/></svg>
+                <svg class="absolute bottom-4 right-4 w-8 h-8 rotate-180 text-amber-800/20" viewBox="0 0 50 50"><path d="M0,0 L25,0 L25,5 L5,5 L5,25 L0,25 Z" fill="currentColor"/></svg>
+                <svg class="absolute bottom-4 left-4 w-8 h-8 -rotate-90 text-amber-800/20" viewBox="0 0 50 50"><path d="M0,0 L25,0 L25,5 L5,5 L5,25 L0,25 Z" fill="currentColor"/></svg>
+
+
+                <!-- En-tête avec Date Hijri -->
+                <div class="text-center border-b border-amber-900/10 pb-2 mx-8 mb-4">
+                    <div class="text-amber-800/60 text-[10px] font-bold uppercase tracking-[0.2em]">Généalogie Certifiée</div>
+                    <div id="hijriDateDisplay" class="text-amber-700/80 text-xs font-serif italic mt-1"></div>
+                </div>
+
+
+                <h2 class="text-xl text-amber-900 mb-6 font-bold text-center font-serif">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم</h2>
+               
+                <!-- Conteneur Noms -->
+                <div class="flex-grow flex flex-col items-center justify-center gap-2 mb-4">
+                    <!-- Nom Français -->
+                    <div id="finalNameFr" class="text-3xl md:text-5xl leading-tight text-amber-950 font-bold text-center flex flex-wrap justify-center items-baseline gap-x-2 drop-shadow-sm w-full px-2"></div>
+                   
+                    <!-- Nom Arabe -->
+                    <div id="finalNameAr" class="text-xl md:text-2xl leading-relaxed text-amber-800/70 font-serif text-center flex flex-wrap justify-center items-baseline gap-x-2 rtl-text dir-rtl mt-2" dir="rtl"></div>
+                   
+                    <!-- Qualité / Titre -->
+                    <div id="finalTitle" class="mt-4 text-amber-700 font-title text-lg border-t border-amber-900/10 pt-2 opacity-0 transition-opacity duration-1000"></div>
+                </div>
+
+
+                <!-- Pied de page -->
+                <div class="mt-auto flex items-end justify-between w-full px-1">
+                    <div id="sealContainer" class="opacity-0 transform scale-110 origin-bottom-left -mb-2 -ml-2">
+                        <div class="ink-seal-container w-20 h-20 md:w-24 md:h-24 flex items-center justify-center relative bg-white/10 backdrop-blur-[1px]">
+                            <div class="absolute inset-1.5 border-2 border-red-800/30 rounded-full border-dashed"></div>
+                            <div class="text-center z-10 ink-text pt-1">
+                                <span class="block font-bold text-lg md:text-xl font-title leading-none mb-1">Scribe</span>
+                                <span class="block text-[8px] uppercase tracking-[0.1em] font-bold opacity-80">Approuvé</span>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <div class="flex flex-col gap-2 items-end mb-1" data-html2canvas-ignore="true">
+                        <button id="downloadBtn" onclick="downloadParchment()" class="btn-press bg-amber-700 hover:bg-amber-800 text-white font-bold py-2 px-3 rounded-lg shadow-sm flex items-center gap-2 text-xs md:text-sm transition-colors border border-amber-800">
+                            <span>📥</span> Télécharger
+                        </button>
+                        <button onclick="closeResult()" class="btn-press bg-amber-100 hover:bg-amber-200 text-amber-900 border-2 border-amber-300 font-bold py-2 px-3 rounded-lg shadow-sm flex items-center gap-2 text-xs md:text-sm transition-colors">
+                            <span>↺</span> Autre nom
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- DATA & CONFIG ---
+       
+        // 1. Dictionnaires des qualités génériques (Fallback)
+        const qualitiesBoy = [
+            "Le Courageux (As-Shuja')", "Le Véridique (As-Sadiq)", "Le Digne de Confiance (Al-Amin)",
+            "Le Sage (Al-Hakim)", "Le Généreux (Al-Karim)", "Le Fort (Al-Qawi)",
+            "Le Patient (As-Sabir)", "Le Reconnaissant (Ash-Shakir)", "Le Protecteur (Al-Hafiz)"
+        ];
+        const qualitiesGirl = [
+            "La Véridique (As-Sadiqa)", "La Digne de Confiance (Al-Amina)", "La Sage (Al-Hakima)",
+            "La Généreuse (Al-Karima)", "La Patiente (As-Sabira)", "La Reconnaissante (Ash-Shakira)",
+            "La Bienveillante (Ar-Rahima)", "L'Éclatante (Az-Zahra)", "La Pure (At-Tahira)"
+        ];
+
+
+        // 2. Base de données "Chirurgicale" (Prénom -> Laqab)
+        const nameDatabase = {
+            // Garçons
+            'muhammad': "Le Digne d'Éloges (Al-Mahmoud)",
+            'mohamed': "Le Digne d'Éloges (Al-Mahmoud)",
+            'ahmed': "Le Plus Loué (Al-Hamid)",
+            'ali': "L'Élevé (Al-Ali)",
+            'omar': "Le Discerneur (Al-Faruq)",
+            'othman': "Le Généreux (Al-Ghani)",
+            'abou bakr': "Le Véridique (As-Siddiq)",
+            'youssef': "La Beauté (Al-Jamil)",
+            'yusuf': "La Beauté (Al-Jamil)",
+            'ibrahim': "L'Ami Intime (Al-Khalil)",
+            'moussa': "L'Interlocuteur (Kalimullah)",
+            'issa': "L'Esprit de Dieu (Ruhullah)",
+            'adam': "Le Père de l'Humanité (Abul-Bashar)",
+            'rayan': "La Porte du Paradis (Ar-Rayan)",
+            'khalid': "L'Éternel (Al-Khalid)",
+            'bilal': "La Voix de l'Islam (Al-Mu'adhin)",
+            'hamza': "Le Lion (Asadullah)",
+            'hassan': "Le Bienfaisant (Al-Muhsin)",
+            'hussein': "Le Petit Bienfaisant (Al-Muhsin)",
+            'abdullah': "Le Serviteur d'Allah (Al-Abd)",
+            'abdel': "Le Serviteur (Al-Abd)",
+            'amine': "Le Digne de Confiance (Al-Amin)",
+            'ayoub': "Le Patient (As-Sabir)",
+            'mehdi': "Le Guidé (Al-Mahdi)",
+            'malik': "Le Roi (Al-Malik)",
+            'imran': "La Prospérité (Al-Amir)",
+            'noah': "Le Reconnaissant (Ash-Shakir)",
+            'nuh': "Le Reconnaissant (Ash-Shakir)",
+            'idris': "L'Instructeur (Al-Mu'allim)",
+            'salman': "Le Pacifique (As-Salim)",
+            'amir': "Le Prince (Al-Amir)",
+            'soheib': "Le Compagnon (As-Sahib)",
+            'zakariya': "Celui qui se souvient (Ad-Dhakir)",
+            'yahya': "Le Vivant (Al-Hayy)",
+
+
+            // Filles
+            'fatima': "La Resplendissante (Az-Zahra)",
+            'fatimazahra': "La Resplendissante (Az-Zahra)",
+            'khadija': "La Première (Al-Ula)",
+            'aicha': "La Mère des Croyants (Umm Al-Mu'minin)",
+            'aisha': "La Vivante (Al-Hayya)",
+            'maryam': "La Pieuse (Al-Abida)",
+            'asiya': "La Consolatrice (Al-Mu'asiya)",
+            'sarah': "La Princesse (Al-Amira)",
+            'hajar': "L'Émigrante (Al-Muhajira)",
+            'sumaya': "La Première Martyre (Ash-Shahida)",
+            'zaynab': "La Fleur Aromatique (Az-Zaynab)",
+            'safiya': "La Pure (As-Safiya)",
+            'amina': "La Digne de Confiance (Al-Amina)",
+            'halima': "La Douce (Al-Halima)",
+            'ruqayyah': "L'Élevée (Ar-Raqiya)",
+            'umm kulthum': "Celle au Visage Rond (Al-Wajh)",
+            'hafsa': "La Lionne (Al-Hafsa)",
+            'asma': "Celle aux Deux Ceintures (Dhat An-Nitaqayn)",
+            'noor': "La Lumière (An-Nur)",
+            'nour': "La Lumière (An-Nur)",
+            'iman': "La Foi (Al-Iman)",
+            'ihsan': "L'Excellence (Al-Ihsan)",
+            'layla': "La Nuit (Al-Layl)",
+            'lila': "La Nuit (Al-Layl)",
+            'yasmine': "Le Jasmin (Al-Yasmin)",
+            'jasmine': "Le Jasmin (Al-Yasmin)",
+            'sofia': "La Sage (Al-Hakima)",
+            'inaya': "La Sollicitude (Al-Inaya)",
+            'assia': "La Protectrice (Al-Hamiya)",
+            'hana': "La Félicité (Al-Hana)",
+            'lina': "La Tendre (Al-Layina)"
+        };
+
+
+        const charMap = {
+            'a': 'ا', 'à': 'ا', 'â': 'ا', 'e': 'ي', 'é': 'ي', 'è': 'ي', 'i': 'ي', 'o': 'و', 'u': 'و', 'ou': 'و',
+            'b': 'ب', 'p': 'ب', 't': 'ت', 'th': 'ث', 'j': 'ج', 'g': 'ج', 'h': 'ح', 'kh': 'خ',
+            'd': 'د', 'z': 'ز', 'r': 'ر', 's': 'س', 'c': 'س', 'ç': 'س', 'sh': 'ش', 'ch': 'ش',
+            'gh': 'غ', 'f': 'ف', 'v': 'ف', 'q': 'ق', 'k': 'ك', 'l': 'ل', 'm': 'م', 'n': 'ن',
+            'w': 'و', 'y': 'ي'
+        };
+
+
+        let currentGender = 'boy';
+
+
+        // --- CORE FUNCTIONS ---
+        function setVh() {
+            let vh = window.innerHeight * 0.01;
+            document.documentElement.style.setProperty('--vh', `${vh}px`);
+        }
+        window.addEventListener('resize', setVh);
+        setVh();
+
+
+        function setGender(gender) {
+            currentGender = gender;
+            const btnBoy = document.getElementById('btnBoy');
+            const btnGirl = document.getElementById('btnGirl');
+           
+            [btnBoy, btnGirl].forEach(b => {
+                b.classList.remove('active', 'bg-amber-100', 'border-amber-500');
+                b.classList.add('bg-amber-50', 'border-amber-300');
+            });
+
+
+            const active = gender === 'boy' ? btnBoy : btnGirl;
+            active.classList.add('active', 'bg-amber-100', 'border-amber-500');
+            active.classList.remove('bg-amber-50', 'border-amber-300');
+        }
+
+
+        function toggleAncestors() {
+            const fields = document.getElementById('ancestorFields');
+            const icon = document.getElementById('ancestorIcon');
+            const btn = document.getElementById('ancestorBtn');
+            const gpInput = document.getElementById('grandFatherName');
+           
+            if (fields.classList.contains('hidden')) {
+                fields.classList.remove('hidden');
+                icon.textContent = '➖';
+                btn.classList.add('text-amber-900');
+                setTimeout(() => gpInput.focus(), 100);
+            } else {
+                fields.classList.add('hidden');
+                icon.textContent = '➕';
+                btn.classList.remove('text-amber-900');
+            }
+        }
+
+
+        function capitalize(str) { return str.trim().replace(/^\w/, c => c.toUpperCase()); }
+
+
+        function transliterate(text) {
+            if (!text) return "";
+            let lower = text.toLowerCase().trim();
+            let res = "";
+            lower = lower.replace(/ou/g, 'و').replace(/ch/g, 'ش').replace(/sh/g, 'ش')
+                         .replace(/kh/g, 'خ').replace(/gh/g, 'غ').replace(/th/g, 'ث')
+                         .replace(/ee/g, 'ي').replace(/oo/g, 'و').replace(/ph/g, 'ف');
+
+
+            for (let i = 0; i < lower.length; i++) {
+                const char = lower[i];
+                if (charMap[char]) res += charMap[char];
+                else if (char === ' ' || char === '-') res += char;
+            }
+            return res;
+        }
+
+
+        function getHijriDate() {
+            try {
+                return new Intl.DateTimeFormat('fr-FR-u-ca-islamic-umalqura', {
+                    day: 'numeric', month: 'long', year: 'numeric'
+                }).format(new Date());
+            } catch (e) {
+                return ""; // Fallback si pas supporté
+            }
+        }
+
+
+        // FONCTION DE SÉLECTION DU TITRE (LAQAB)
+        function getTitleForName(name) {
+            // Normalisation : minuscules, trim, retirer accents simples si besoin (optionnel)
+            const cleanName = name.toLowerCase().trim();
+           
+            // 1. Recherche dans la DB
+            if (nameDatabase[cleanName]) {
+                return nameDatabase[cleanName];
+            }
+           
+            // 2. Si non trouvé, recherche partielle (pour les variantes simples)
+            for (const key in nameDatabase) {
+                if (cleanName.includes(key) && key.length > 3) {
+                    return nameDatabase[key];
+                }
+            }
+           
+            // 3. Fallback : Aléatoire
+            const list = currentGender === 'boy' ? qualitiesBoy : qualitiesGirl;
+            return list[Math.floor(Math.random() * list.length)];
+        }
+
+
+        function generateName() {
+            const childName = document.getElementById('childName').value;
+            const fatherName = document.getElementById('fatherName').value;
+            const gpName = document.getElementById('grandFatherName').value;
+            const ggpName = document.getElementById('greatGrandFatherName').value;
+
+
+            if (!childName || !fatherName) {
+                const card = document.getElementById('mainCard');
+                card.style.transform = "translateX(5px)";
+                setTimeout(() => card.style.transform = "translateX(-5px)", 50);
+                setTimeout(() => card.style.transform = "translateX(5px)", 100);
+                setTimeout(() => card.style.transform = "translateX(0)", 150);
+                return;
+            }
+
+
+            // DATA PREP
+            const wordsFr = [];
+            wordsFr.push({ text: capitalize(childName), type: 'name' });
+            wordsFr.push({ text: currentGender === 'boy' ? 'ibn' : 'bint', type: 'link' });
+            wordsFr.push({ text: capitalize(fatherName), type: 'name' });
+           
+            if (gpName.trim()) {
+                wordsFr.push({ text: 'ibn', type: 'link' });
+                wordsFr.push({ text: capitalize(gpName), type: 'name' });
+                if (ggpName.trim()) {
+                    wordsFr.push({ text: 'ibn', type: 'link' });
+                    wordsFr.push({ text: capitalize(ggpName), type: 'name' });
+                }
+            }
+
+
+            const wordsAr = [];
+            wordsAr.push({ text: transliterate(childName), type: 'name' });
+            const link1Ar = currentGender === 'boy' ? 'بن' : 'بنت';
+            wordsAr.push({ text: link1Ar, type: 'link' });
+            wordsAr.push({ text: transliterate(fatherName), type: 'name' });
+
+
+            if (gpName.trim()) {
+                wordsAr.push({ text: 'بن', type: 'link' });
+                wordsAr.push({ text: transliterate(gpName), type: 'name' });
+                if (ggpName.trim()) {
+                    wordsAr.push({ text: 'بن', type: 'link' });
+                    wordsAr.push({ text: transliterate(ggpName), type: 'name' });
+                }
+            }
+
+
+            // --- RENDU ---
+           
+            // 0. Date (MODIFIÉE POUR LA MECQUE)
+            document.getElementById('hijriDateDisplay').textContent = "Fait à la Mecque, le " + getHijriDate();
+
+
+            // 1. Fr
+            const frContainer = document.getElementById('finalNameFr');
+            frContainer.innerHTML = '';
+            let frDelay = 0.3;
+            wordsFr.forEach(w => {
+                const span = document.createElement('span');
+                span.textContent = w.text;
+                span.className = 'word-reveal';
+                if(w.type === 'link') span.classList.add('text-amber-700', 'italic', 'mx-1', 'text-xl', 'font-serif');
+                else span.classList.add('text-amber-950');
+                span.style.animationDelay = `${frDelay}s`;
+                frContainer.appendChild(span);
+                frDelay += 0.15;
+            });
+
+
+            // 2. Ar
+            const arContainer = document.getElementById('finalNameAr');
+            arContainer.innerHTML = '';
+            let arDelay = frDelay + 0.1;
+            wordsAr.forEach(w => {
+                const span = document.createElement('span');
+                span.textContent = w.text;
+                span.className = 'word-reveal ml-2';
+                if(w.type === 'link') span.classList.add('text-amber-600', 'text-lg', 'opacity-60');
+                span.style.animationDelay = `${arDelay}s`;
+                arContainer.appendChild(span);
+                arDelay += 0.1;
+            });
+
+
+            // 3. Titre/Qualité (ADAPTATION CHIRURGICALE)
+            const titleContainer = document.getElementById('finalTitle');
+            const specificTitle = getTitleForName(childName);
+            titleContainer.textContent = "✨ " + specificTitle + " ✨";
+            titleContainer.style.opacity = '0';
+            setTimeout(() => titleContainer.style.opacity = '1', (arDelay + 0.5) * 1000);
+
+
+            // Overlay & Effects
+            const overlay = document.getElementById('resultOverlay');
+            const parchment = document.getElementById('parchmentContainer');
+            const seal = document.getElementById('sealContainer');
+           
+            overlay.classList.remove('hidden');
+            setTimeout(() => {
+                parchment.classList.remove('opacity-0', 'scale-95');
+                parchment.classList.add('opacity-100', 'scale-100');
+            }, 50);
+
+
+            seal.classList.remove('stamp-animate');
+            void seal.offsetWidth;
+           
+            const totalDelay = arDelay + 0.3;
+            seal.style.animationDelay = `${totalDelay}s`;
+            seal.classList.add('stamp-animate');
+
+
+            setTimeout(() => fireConfetti(), (totalDelay + 0.2) * 1000);
+        }
+
+
+        function closeResult() {
+            const overlay = document.getElementById('resultOverlay');
+            const parchment = document.getElementById('parchmentContainer');
+            parchment.classList.remove('opacity-100', 'scale-100');
+            parchment.classList.add('opacity-0', 'scale-95');
+            setTimeout(() => overlay.classList.add('hidden'), 300);
+        }
+
+
+        function downloadParchment() {
+            const parchment = document.getElementById('parchmentContainer');
+            const btn = document.getElementById('downloadBtn');
+            const originalText = btn.innerHTML;
+           
+            btn.innerHTML = '<div class="spinner"></div>'; btn.disabled = true;
+           
+            // 1. Sauvegarde des styles pour restauration
+            const originalTransform = parchment.style.transform;
+            const originalRadius = parchment.style.borderRadius;
+            const originalBoxShadow = parchment.style.boxShadow;
+
+
+            // 2. Préparation pour capture (état statique parfait)
+            parchment.style.transform = 'none';
+            parchment.style.borderRadius = '0';
+            parchment.style.boxShadow = 'none';
+            parchment.style.margin = '0';
+
+
+            // FIX CRITIQUE: Forcer la visibilité du texte (désactiver animations et opacité)
+            const animatedElements = parchment.querySelectorAll('.word-reveal, .stamp-animate, #finalTitle');
+            const originalStyles = [];
+
+
+            animatedElements.forEach((el, index) => {
+                // Sauvegarde
+                originalStyles[index] = {
+                    opacity: el.style.opacity,
+                    animation: el.style.animation,
+                    transition: el.style.transition
+                };
+                // Force visible
+                el.style.opacity = '1';
+                el.style.animation = 'none';
+                el.style.transition = 'none';
+            });
+
+
+            html2canvas(parchment, {
+                scale: 3,
+                backgroundColor: '#f7e7ce',
+                useCORS: true,
+                logging: false
+            }).then(canvas => {
+                const link = document.createElement('a');
+                const childName = document.getElementById('childName').value || 'Nom';
+                link.download = 'Scribe_' + childName + '.png';
+                link.href = canvas.toDataURL("image/png");
+                link.click();
+
+
+                // Restauration
+                restoreStyles();
+            }).catch(err => {
+                console.error(err);
+                btn.innerHTML = '❌ Erreur';
+                setTimeout(restoreStyles, 2000);
+            });
+
+
+            function restoreStyles() {
+                parchment.style.transform = originalTransform;
+                parchment.style.borderRadius = originalRadius;
+                parchment.style.boxShadow = originalBoxShadow;
+                parchment.style.margin = '';
+
+
+                animatedElements.forEach((el, index) => {
+                    if(originalStyles[index]) {
+                        el.style.opacity = originalStyles[index].opacity;
+                        el.style.animation = originalStyles[index].animation;
+                        el.style.transition = originalStyles[index].transition;
+                    }
+                });
+
+
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+
+        function fireConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+            if(document.getElementById('resultOverlay').classList.contains('hidden')) return;
+
+
+            const particles = [];
+            const colors = ['#d97706', '#92400e', '#fcd34d', '#ffffff'];
+
+
+            for (let i = 0; i < 80; i++) {
+                particles.push({
+                    x: window.innerWidth / 2, y: window.innerHeight / 2,
+                    w: Math.random() * 8 + 4, h: Math.random() * 4 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    vx: (Math.random() - 0.5) * 15, vy: (Math.random() - 0.5) * 15 - 5,
+                    grav: 0.25, rot: Math.random() * 360, rotSpeed: (Math.random() - 0.5) * 10
+                });
+            }
+
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let active = false;
+                particles.forEach(p => {
+                    p.x += p.vx; p.y += p.vy; p.vy += p.grav; p.rot += p.rotSpeed;
+                    if (p.y < canvas.height && p.w > 0.1) {
+                        active = true;
+                        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180);
+                        ctx.fillStyle = p.color; ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); ctx.restore();
+                    }
+                });
+                if (active) requestAnimationFrame(animate);
+            }
+            animate();
+        }
+
+
+        // Init events
+        document.addEventListener('DOMContentLoaded', () => {
+            const inputs = document.querySelectorAll('.sira-input');
+            inputs.forEach(input => {
+                input.addEventListener('focus', function() { setTimeout(() => this.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300); });
+                input.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const nextId = this.getAttribute('data-next');
+                        if (nextId) {
+                            if (nextId === 'greatGrandFatherName' || nextId === 'grandFatherName') {
+                                const ancestorDiv = document.getElementById('ancestorFields');
+                                if(ancestorDiv.classList.contains('hidden')) { toggleAncestors(); setTimeout(() => document.getElementById(nextId).focus(), 100); return; }
+                            }
+                            const nextEl = document.getElementById(nextId);
+                            if (nextEl) nextEl.focus();
+                        } else { generateName(); }
+                    }
+                });
+            });
+            setGender('boy');
+        });
+    </script>
+</body>
+</html>
+
